@@ -1039,4 +1039,72 @@ func TestBuildSuggestionRequest(t *testing.T) {
 			t.Errorf("unexpected parameter assignments for trial 2: %+v", t2.Spec.ParameterAssignments.Assignments)
 		}
 	})
+
+	t.Run("reports failed trials as FAILED regardless of metrics", func(t *testing.T) {
+		optJob := &trainer.OptimizationJob{
+			ObjectMeta: metav1.ObjectMeta{Name: "optjob-failed-trials"},
+			Spec: trainer.OptimizationJobSpec{
+				SearchAlgorithm: &trainer.SearchAlgorithm{
+					Random: &trainer.RandomAlgorithm{},
+				},
+				Objectives: []trainer.Objective{
+					{Metric: "accuracy", Direction: trainer.ObjectiveDirectionMaximize},
+				},
+				Parameters: []trainer.Parameter{
+					{Name: "lr", SearchSpace: &trainer.SearchSpace{Uniform: trainer.UniformSpace{Min: "0.001", Max: "0.1"}}},
+				},
+			},
+		}
+
+		cases := map[string]trainer.TrainJob{
+			"failed trial without objective metric": {
+				ObjectMeta: metav1.ObjectMeta{Name: "trial-failed-no-metric"},
+				Spec: trainer.TrainJobSpec{
+					Trainer: &trainer.Trainer{
+						Env: []corev1.EnvVar{{Name: ParameterEnvName("lr"), Value: "0.01"}},
+					},
+				},
+				Status: trainer.TrainJobStatus{
+					Conditions: []metav1.Condition{
+						{Type: trainer.TrainJobFailed, Status: metav1.ConditionTrue},
+					},
+				},
+			},
+			"failed trial with partial objective metric": {
+				ObjectMeta: metav1.ObjectMeta{Name: "trial-failed-with-metric"},
+				Spec: trainer.TrainJobSpec{
+					Trainer: &trainer.Trainer{
+						Env: []corev1.EnvVar{{Name: ParameterEnvName("lr"), Value: "0.02"}},
+					},
+				},
+				Status: trainer.TrainJobStatus{
+					Conditions: []metav1.Condition{
+						{Type: trainer.TrainJobFailed, Status: metav1.ConditionTrue},
+					},
+					TrainerStatus: &trainer.TrainerStatus{
+						Metrics: []trainer.Metric{{Name: "accuracy", Value: "0.42"}},
+					},
+				},
+			},
+		}
+
+		for name, trial := range cases {
+			t.Run(name, func(t *testing.T) {
+				req, err := BuildSuggestionRequest(optJob, []trainer.TrainJob{trial}, 1)
+				if err != nil {
+					t.Fatalf("BuildSuggestionRequest() unexpected error: %v", err)
+				}
+				if len(req.Trials) != 1 {
+					t.Fatalf("expected 1 trial, got %d", len(req.Trials))
+				}
+				got := req.Trials[0]
+				if got.Status.Condition != katibapi.TrialStatus_FAILED {
+					t.Errorf("expected FAILED status, got %v", got.Status.Condition)
+				}
+				if got.Status.Observation != nil {
+					t.Errorf("expected nil observation for failed trial, got %+v", got.Status.Observation)
+				}
+			})
+		}
+	})
 }

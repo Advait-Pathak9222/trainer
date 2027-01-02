@@ -29,12 +29,12 @@ import (
 	"strings"
 
 	katibapi "github.com/kubeflow/katib/pkg/apis/manager/v1beta1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	utilrand "k8s.io/apimachinery/pkg/util/rand"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	trainer "github.com/kubeflow/trainer/v2/pkg/apis/trainer/v1alpha1"
 	"github.com/kubeflow/trainer/v2/pkg/constants"
-	"github.com/kubeflow/trainer/v2/pkg/util/trainjob"
 )
 
 // GetAlgorithmServiceName returns the name of the search algorithm Deployment and Service.
@@ -322,7 +322,12 @@ func BuildSuggestionRequest(optJob *trainer.OptimizationJob, trainJobs []trainer
 		}
 
 		// Reconstruct Trial metrics or pass in-flight state
-		if trainjob.IsTrainJobFinished(&tj) {
+		switch {
+		case meta.IsStatusConditionTrue(tj.Status.Conditions, trainer.TrainJobFailed):
+			trial.Status = &katibapi.TrialStatus{
+				Condition: katibapi.TrialStatus_FAILED,
+			}
+		case meta.IsStatusConditionTrue(tj.Status.Conditions, trainer.TrainJobComplete):
 			metric, _, err := GetFinalObjectiveMetric(&tj, targetMetric)
 			if err != nil {
 				return nil, fmt.Errorf("completed trial %q: %w", tj.Name, err)
@@ -335,7 +340,7 @@ func BuildSuggestionRequest(optJob *trainer.OptimizationJob, trainJobs []trainer
 					},
 				},
 			}
-		} else {
+		default:
 			// Inform Optuna that this trial is running to avoid duplicate parameters
 			trial.Status = &katibapi.TrialStatus{
 				Condition: katibapi.TrialStatus_RUNNING,
