@@ -210,6 +210,45 @@ func TestUpsertPort(t *testing.T) {
 					WithContainerPort(9090),
 			},
 		},
+		"insert new port with empty name without dropping existing port with empty name": {
+			existing: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithName("").
+					WithContainerPort(8080),
+			},
+			toUpsert: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithName("").
+					WithContainerPort(9090),
+			},
+			want: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithName("").
+					WithContainerPort(8080),
+				*corev1ac.ContainerPort().
+					WithName("").
+					WithContainerPort(9090),
+			},
+		},
+		"match by port number when existing port sets empty protocol": {
+			existing: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithContainerPort(8080).
+					WithProtocol(""),
+			},
+			toUpsert: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithName("http").
+					WithContainerPort(8080).
+					WithProtocol(corev1.ProtocolTCP),
+			},
+			want: []corev1ac.ContainerPortApplyConfiguration{
+				*corev1ac.ContainerPort().
+					WithName("http").
+					WithContainerPort(8080).
+					WithProtocol(corev1.ProtocolTCP),
+			},
+		},
 	}
 
 	for name, tc := range cases {
@@ -745,6 +784,17 @@ func TestUpsertResourceClaims(t *testing.T) {
 				*corev1ac.ResourceClaim().WithName("gpu").WithRequest("first"),
 				*corev1ac.ResourceClaim().WithName("gpu").WithRequest("second"),
 				*corev1ac.ResourceClaim().WithName("tpu-slice"),
+			},
+		},
+		"resource claim with empty request matches claim with nil request": {
+			existing: []corev1ac.ResourceClaimApplyConfiguration{
+				*corev1ac.ResourceClaim().WithName("gpu"),
+			},
+			toUpsert: []corev1ac.ResourceClaimApplyConfiguration{
+				*corev1ac.ResourceClaim().WithName("gpu").WithRequest(""),
+			},
+			want: []corev1ac.ResourceClaimApplyConfiguration{
+				*corev1ac.ResourceClaim().WithName("gpu").WithRequest(""),
 			},
 		},
 	}

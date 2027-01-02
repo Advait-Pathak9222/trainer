@@ -79,11 +79,18 @@ func byEnvVarName(a, b corev1ac.EnvVarApplyConfiguration) bool {
 // differ in either field are distinct. The name is only compared when both ports set one,
 // since the name is optional and two unnamed ports must not be treated as equal.
 func byContainerPortOrName(a, b corev1ac.ContainerPortApplyConfiguration) bool {
-	if a.Name != nil && b.Name != nil && ptr.Equal(a.Name, b.Name) {
+	if name := ptr.Deref(a.Name, ""); name != "" && name == ptr.Deref(b.Name, "") {
 		return true
 	}
 	return ptr.Equal(a.ContainerPort, b.ContainerPort) &&
-		ptr.Deref(a.Protocol, corev1.ProtocolTCP) == ptr.Deref(b.Protocol, corev1.ProtocolTCP)
+		effectiveProtocol(a.Protocol) == effectiveProtocol(b.Protocol)
+}
+
+func effectiveProtocol(p *corev1.Protocol) corev1.Protocol {
+	if p == nil || *p == "" {
+		return corev1.ProtocolTCP
+	}
+	return *p
 }
 
 func byVolumeName(a, b corev1ac.VolumeApplyConfiguration) bool {
@@ -97,7 +104,7 @@ func byPodResourceClaimName(a, b corev1ac.PodResourceClaimApplyConfiguration) bo
 // byResourceClaimNameAndRequest reports whether two container resource claims are the same entry.
 // Kubernetes keys the container resources.claims list by name and request.
 func byResourceClaimNameAndRequest(a, b corev1ac.ResourceClaimApplyConfiguration) bool {
-	return ptr.Equal(a.Name, b.Name) && ptr.Equal(a.Request, b.Request)
+	return ptr.Equal(a.Name, b.Name) && ptr.Deref(a.Request, "") == ptr.Deref(b.Request, "")
 }
 
 func byVolumeMountPath(a, b corev1ac.VolumeMountApplyConfiguration) bool {
