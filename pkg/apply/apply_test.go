@@ -810,3 +810,39 @@ func TestUpsertResourceClaims(t *testing.T) {
 		})
 	}
 }
+
+func TestEffectiveProtocol(t *testing.T) {
+	cases := map[string]struct {
+		protocol *corev1.Protocol
+		want     corev1.Protocol
+	}{
+		"nil defaults to TCP": {
+			protocol: nil,
+			want:     corev1.ProtocolTCP,
+		},
+		"empty string defaults to TCP": {
+			protocol: ptr.To(corev1.Protocol("")),
+			want:     corev1.ProtocolTCP,
+		},
+		"explicit TCP": {
+			protocol: ptr.To(corev1.ProtocolTCP),
+			want:     corev1.ProtocolTCP,
+		},
+		"explicit UDP": {
+			protocol: ptr.To(corev1.ProtocolUDP),
+			want:     corev1.ProtocolUDP,
+		},
+		"explicit SCTP": {
+			protocol: ptr.To(corev1.ProtocolSCTP),
+			want:     corev1.ProtocolSCTP,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := effectiveProtocol(tc.protocol); got != tc.want {
+				t.Errorf("effectiveProtocol(%v) = %q, want %q", tc.protocol, got, tc.want)
+			}
+		})
+	}
+}
